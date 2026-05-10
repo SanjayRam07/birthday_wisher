@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "295200580325",
+    "project_id": "birthday-wisher-80edc",
+    "storage_bucket": "birthday-wisher-80edc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:295200580325:android:e8f60b01f03c784b3e2a0c",
+        "android_client_info": {
+          "package_name": "com.srgs"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "295200580325-objjqg8sljrpbpnmhs36ct8fpjch5p1u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.srgs",
+            "certificate_hash": "9977f261b67da04157215fdb5ae419c2b4612fa9"
+          }
+        },
+        {
+          "client_id": "295200580325-ic3fdgk484uepn3j4i9k7jfs2p2bf04s.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA03MeTayoEqOyV7YjQ-nKBjHKBUgllxuo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "295200580325-ic3fdgk484uepn3j4i9k7jfs2p2bf04s.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
