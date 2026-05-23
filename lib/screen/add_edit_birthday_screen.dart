@@ -79,6 +79,23 @@ class _AddEditBirthdayScreenState extends State<AddEditBirthdayScreen> {
       return;
     }
 
+    // Check for duplicate phone number
+    final provider = Provider.of<BirthdayProvider>(context, listen: false);
+    if (_phoneController.text.trim().isNotEmpty) {
+      if (provider.doesPhoneNumberExist(
+        _phoneController.text.trim(),
+        excludeId: widget.person?.id,
+      )) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This phone number already exists! One number can only have one record.'),
+            duration: Duration(seconds: 3),
+          ),
+        );
+        return;
+      }
+    }
+
     setState(() => _isLoading = true);
 
     final person = BirthdayPerson(
@@ -90,8 +107,6 @@ class _AddEditBirthdayScreenState extends State<AddEditBirthdayScreen> {
       message: _messageController.text.trim(),
       preferredMethod: _preferredMethod,
     );
-
-    final provider = Provider.of<BirthdayProvider>(context, listen: false);
 
     if (widget.person == null) {
       await provider.addBirthday(person);
@@ -151,9 +166,22 @@ class _AddEditBirthdayScreenState extends State<AddEditBirthdayScreen> {
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                helperText: 'For SMS/WhatsApp',
+                helperText: 'For SMS/WhatsApp (Auto SMS at 7 AM)',
               ),
               keyboardType: TextInputType.phone,
+              validator: (value) {
+                if (value != null && value.trim().isNotEmpty) {
+                  // Check if number already exists during validation
+                  final provider = Provider.of<BirthdayProvider>(context, listen: false);
+                  if (provider.doesPhoneNumberExist(
+                    value.trim(),
+                    excludeId: widget.person?.id,
+                  )) {
+                    return 'This phone number already exists!';
+                  }
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 16),
             

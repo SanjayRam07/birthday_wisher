@@ -77,4 +77,33 @@ class BirthdayPerson {
   bool get hasContactInfo {
     return phoneNumber.isNotEmpty || (email != null && email!.isNotEmpty);
   }
+
+  /// Determines the actual messaging method to use based on priority:
+  /// 1. SMS (if phone number exists) - Highest priority
+  /// 2. Email (if email exists) - Middle priority
+  /// 3. WhatsApp (if phone number exists) - Lowest priority
+  /// Only returns one method - the highest priority available
+  String get effectiveMessagingMethod {
+    if (phoneNumber.isNotEmpty) {
+      return 'sms'; // SMS has highest priority
+    } else if (email != null && email!.isNotEmpty) {
+      return 'email'; // Email is second priority
+    } else if (phoneNumber.isNotEmpty) {
+      return 'whatsapp'; // WhatsApp if phone exists but SMS not possible
+    }
+    return 'sms'; // Default fallback
+  }
+
+  /// Gets display name for messaging method
+  String get messagingMethodDisplay {
+    switch (effectiveMessagingMethod) {
+      case 'email':
+        return '📧 Email';
+      case 'whatsapp':
+        return '💬 WhatsApp';
+      case 'sms':
+      default:
+        return '📱 SMS';
+    }
+  }
 }

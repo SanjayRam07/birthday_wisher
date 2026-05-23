@@ -463,7 +463,7 @@ class _BirthdayCard extends StatelessWidget {
   });
 
   IconData _getPreferredMethodIcon() {
-    switch (person.preferredMethod) {
+    switch (person.effectiveMessagingMethod) {
       case 'sms':
         return Icons.sms;
       case 'email':
@@ -476,7 +476,7 @@ class _BirthdayCard extends StatelessWidget {
   }
 
   Color _getPreferredMethodColor() {
-    switch (person.preferredMethod) {
+    switch (person.effectiveMessagingMethod) {
       case 'sms':
         return Colors.blue;
       case 'email':
@@ -566,16 +566,37 @@ class _BirthdayCard extends StatelessWidget {
                             ),
                           ),
                           if (person.hasContactInfo)
-                            Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.7),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                _getPreferredMethodIcon(),
-                                size: 16,
-                                color: _getPreferredMethodColor(),
+                            Tooltip(
+                              message: person.messagingMethodDisplay,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.8),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: _getPreferredMethodColor().withOpacity(0.5),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _getPreferredMethodIcon(),
+                                      size: 14,
+                                      color: _getPreferredMethodColor(),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      person.effectiveMessagingMethod.toUpperCase(),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: _getPreferredMethodColor(),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                         ],

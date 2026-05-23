@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
 import 'services/database_service.dart';
+import 'services/scheduler_service.dart';
 import 'providers/birthday_provider.dart';
 import 'screen/splash_screen.dart';
 import 'screen/login_screen.dart';
@@ -24,6 +25,7 @@ void main() async {
   tz.initializeTimeZones();
   await NotificationService().init();
   await DatabaseService().initDatabase();
+  await SchedulerService().init();
   
   runApp(const MyApp());
 }
@@ -36,7 +38,9 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthService()),
-        ChangeNotifierProvider(create: (_) => BirthdayProvider()),
+        ChangeNotifierProvider(
+          create: (_) => BirthdayProvider()..init(),
+        ),
       ],
       child: MaterialApp(
         title: 'Birthday Wisher',

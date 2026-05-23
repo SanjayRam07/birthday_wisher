@@ -46,10 +46,10 @@ class CalendarService {
               
               birthdays.add(BirthdayPerson(
                 name: name,
-                phoneNumber: '', // Not usually in calendar titles
+                phoneNumber: '', // User can add phone number manually
                 birthDate: dateStr,
                 message: 'Happy Birthday $name!',
-                preferredMethod: 'whatsapp',
+                preferredMethod: 'sms',
               ));
             }
           }

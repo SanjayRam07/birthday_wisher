@@ -1,29 +1,19 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:mailer/mailer.dart';
-import 'package:mailer/smtp_server.dart';
-import 'package:flutter_sms/flutter_sms.dart' as sms_plugin;
 import 'package:telephony/telephony.dart';
-import 'package:whatsapp_unilink/whatsapp_unilink.dart';
 import '../models/birthday_person.dart';
-import 'settings_service.dart';
 
 class MessagingService {
   static final MessagingService _instance = MessagingService._internal();
   factory MessagingService() => _instance;
   MessagingService._internal();
 
-  final Telephony _telephony = Telephony.instance;
-
   // Send WhatsApp message
   Future<bool> sendWhatsApp(String phoneNumber, String message) async {
     try {
-      final link = WhatsAppUnilink(
-        phoneNumber: phoneNumber,
-        text: message,
-      );
-      final url = link.asUri();
+      final cleanNumber = phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
+      final encodedMessage = Uri.encodeComponent(message);
+      final url = Uri.parse('https://wa.me/$cleanNumber?text=$encodedMessage');
       
       if (await canLaunchUrl(url)) {
         await launchUrl(url, mode: LaunchMode.externalApplication);
@@ -37,64 +27,52 @@ class MessagingService {
   }
 
   // Send SMS
-  Future<bool> sendSMS(String phoneNumber, String message, {bool sendDirectly = false}) async {
+  Future<bool> sendSMS(String phoneNumber, String message) async {
     try {
-      if (sendDirectly && Platform.isAndroid) {
-        bool? permissionsGranted = await _telephony.requestPhoneAndSmsPermissions;
-        if (permissionsGranted ?? false) {
-          await _telephony.sendSms(
-            to: phoneNumber,
-            message: message,
-          );
-          return true;
-        }
-      }
-
-      // Fallback to integrated SMS plugin (usually opens SMS app with message)
-      await sms_plugin.sendSMS(
-        message: message,
-        recipients: [phoneNumber],
-      );
-      return true;
-    } catch (e) {
-      debugPrint('Error sending SMS: $e');
-      // Final fallback to simple url_launcher
       final cleanNumber = phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
       final encodedMessage = Uri.encodeComponent(message);
       final url = Uri.parse('sms:$cleanNumber?body=$encodedMessage');
+      
       if (await canLaunchUrl(url)) {
         await launchUrl(url, mode: LaunchMode.externalApplication);
         return true;
       }
       return false;
+    } catch (e) {
+      debugPrint('Error sending SMS: $e');
+      return false;
+    }
+  }
+
+  /// Send SMS directly without opening SMS app (for automation)
+  /// Uses Telephony plugin for direct Android SMS sending
+  Future<bool> sendSMSAutomated(String phoneNumber, String message) async {
+    try {
+      final cleanNumber = phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
+      final telephony = Telephony.instance;
+      
+      // Check if SMS permission is granted
+      if (await telephony.requestPhoneAndSmsPermissions ?? false) {
+        // Send SMS directly
+        await telephony.sendSms(
+          to: cleanNumber,
+          message: message,
+        );
+        debugPrint('✓ SMS sent successfully to $cleanNumber');
+        return true;
+      } else {
+        debugPrint('SMS permission denied');
+        return false;
+      }
+    } catch (e) {
+      debugPrint('Error in sendSMSAutomated: $e');
+      return false;
     }
   }
 
   // Send Email
-  Future<bool> sendEmail(String email, String subject, String body, {bool sendDirectly = false}) async {
+  Future<bool> sendEmail(String email, String subject, String body) async {
     try {
-      if (sendDirectly) {
-        final settings = await SettingsService().getSmtpSettings();
-        if (await SettingsService().hasSmtpConfigured()) {
-          final smtpServer = SmtpServer(
-            settings['host'],
-            port: settings['port'],
-            username: settings['user'],
-            password: settings['pass'],
-          );
-
-          final message = Message()
-            ..from = Address(settings['user'], settings['senderName'])
-            ..recipients.add(email)
-            ..subject = subject
-            ..text = body;
-
-          await send(message, smtpServer);
-          return true;
-        }
-      }
-
-      // Fallback to url_launcher (opens email app)
       final encodedSubject = Uri.encodeComponent(subject);
       final encodedBody = Uri.encodeComponent(body);
       final url = Uri.parse('mailto:$email?subject=$encodedSubject&body=$encodedBody');
@@ -110,13 +88,46 @@ class MessagingService {
     }
   }
 
-  // Show message options dialog
+  /// Send message based on priority order:
+  /// 1. SMS (if phone number exists) - Highest priority
+  /// 2. Email (if email exists) - Middle priority  
+  /// 3. WhatsApp (if phone number exists) - Lowest priority
+  /// Only sends via ONE method - the highest available priority
+  Future<void> sendMessageByPriority(BirthdayPerson person) async {
+    try {
+      // Priority 1: SMS is always attempted first if phone exists
+      if (person.phoneNumber.isNotEmpty) {
+        debugPrint('Sending SMS to ${person.name} at ${person.phoneNumber}');
+        await sendSMS(person.phoneNumber, person.message);
+        return; // Don't try other methods if SMS succeeded
+      }
+      
+      // Priority 2: Email if SMS not available
+      if (person.email != null && person.email!.isNotEmpty) {
+        debugPrint('Sending Email to ${person.name} at ${person.email}');
+        await sendEmail(
+          person.email!,
+          '🎉 Happy Birthday ${person.name}!',
+          person.message,
+        );
+        return; // Don't try other methods if Email succeeded
+      }
+      
+      // Priority 3: WhatsApp is fallback only
+      if (person.phoneNumber.isNotEmpty) {
+        debugPrint('Opening WhatsApp for ${person.name} at ${person.phoneNumber}');
+        await sendWhatsApp(person.phoneNumber, person.message);
+      }
+    } catch (e) {
+      debugPrint('Error sending message to ${person.name}: $e');
+    }
+  }
+
+  /// Manual message sending with user choice
   Future<void> showMessageOptions(
     BuildContext context,
     BirthdayPerson person,
   ) async {
-    final hasSmtp = await SettingsService().hasSmtpConfigured();
-
     return showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -148,117 +159,75 @@ class MessagingService {
               ),
             ),
             const SizedBox(height: 24),
-            
-            // WhatsApp Option
-            if (person.phoneNumber.isNotEmpty)
-              _MessageOptionTile(
-                icon: Icons.chat,
-                iconColor: Colors.green,
-                title: 'WhatsApp',
-                subtitle: 'Open WhatsApp',
-                onTap: () async {
-                  Navigator.pop(context);
-                  final success = await sendWhatsApp(
-                    person.phoneNumber,
-                    person.message,
-                  );
-                  if (!success && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Could not open WhatsApp')),
-                    );
-                  }
-                },
-              ),
-            
             // SMS Option
             if (person.phoneNumber.isNotEmpty)
-              _MessageOptionTile(
+              _buildMessageOption(
+                context: context,
                 icon: Icons.sms,
-                iconColor: Colors.blue,
-                title: 'SMS',
-                subtitle: Platform.isAndroid ? 'Send Direct or Open App' : 'Open SMS App',
-                onTap: () async {
+                title: 'Send SMS',
+                subtitle: person.phoneNumber,
+                onTap: () {
+                  sendSMS(person.phoneNumber, person.message);
                   Navigator.pop(context);
-                  // For Android, we can show another choice or just try direct if possible
-                  // For now, let's try direct on Android, fallback to app
-                  final success = await sendSMS(
-                    person.phoneNumber,
-                    person.message,
-                    sendDirectly: Platform.isAndroid,
-                  );
-                  if (!success && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Failed to send SMS')),
-                    );
-                  }
                 },
               ),
-            
+            if (person.phoneNumber.isNotEmpty) const SizedBox(height: 12),
             // Email Option
             if (person.email != null && person.email!.isNotEmpty)
-              _MessageOptionTile(
+              _buildMessageOption(
+                context: context,
                 icon: Icons.email,
-                iconColor: Colors.orange,
-                title: 'Email',
-                subtitle: hasSmtp ? 'Send Directly' : 'Open Email App',
-                onTap: () async {
-                  Navigator.pop(context);
-                  final success = await sendEmail(
+                title: 'Send Email',
+                subtitle: person.email!,
+                onTap: () {
+                  sendEmail(
                     person.email!,
                     '🎉 Happy Birthday ${person.name}!',
                     person.message,
-                    sendDirectly: hasSmtp,
                   );
-                  if (!success && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Failed to send Email')),
-                    );
-                  }
+                  Navigator.pop(context);
                 },
               ),
-            
-            const SizedBox(height: 10),
+            if (person.email != null && person.email!.isNotEmpty) const SizedBox(height: 12),
+            // WhatsApp Option
+            if (person.phoneNumber.isNotEmpty)
+              _buildMessageOption(
+                context: context,
+                icon: Icons.chat,
+                title: 'Send via WhatsApp',
+                subtitle: person.phoneNumber,
+                onTap: () {
+                  sendWhatsApp(person.phoneNumber, person.message);
+                  Navigator.pop(context);
+                },
+              ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
           ],
         ),
       ),
     );
   }
-}
 
-class _MessageOptionTile extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _MessageOptionTile({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildMessageOption({
+    required BuildContext context,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
     return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: iconColor.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(icon, color: iconColor),
-      ),
+      leading: Icon(icon, color: Colors.blue),
       title: Text(title),
       subtitle: Text(subtitle),
-      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
       onTap: onTap,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.grey.shade300),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
     );
   }
-}
+}
